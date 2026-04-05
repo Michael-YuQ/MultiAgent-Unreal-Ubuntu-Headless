@@ -22,6 +22,7 @@ class CommandDispatchService:
 
         message = self.message_factory.create_skill_list_message(skill_entry['data'])
         self.runtime.enqueue_platform_message(message)
+        self.runtime.set_latest_skill_list(skill_key, message['message_id'], skill_entry)
         return 200, {
             'status': 'queued',
             'skill': skill_key,
@@ -36,7 +37,12 @@ class CommandDispatchService:
 
         message = self.message_factory.create_skill_allocation_message(allocation_entry, category='review')
         self.runtime.enqueue_hitl_message(message)
-        self.review_workflow.register_skill_allocation_review(message['message_id'], allocation_key)
+        self.runtime.set_latest_skill_allocation(allocation_key, message['message_id'], allocation_entry)
+        self.review_workflow.register_skill_allocation_review(
+            message['message_id'],
+            allocation_key,
+            allocation_entry,
+        )
         return 200, {
             'status': 'queued',
             'endpoint': '/api/hitl/poll',
@@ -52,7 +58,12 @@ class CommandDispatchService:
 
         message = self.message_factory.create_task_graph_message(task_entry['data'], category='review')
         self.runtime.enqueue_hitl_message(message)
-        self.review_workflow.register_task_graph_review(message['message_id'], task_key)
+        self.runtime.set_latest_task_graph(task_key, message['message_id'], task_entry['data'])
+        self.review_workflow.register_task_graph_review(
+            message['message_id'],
+            task_key,
+            task_entry['data'],
+        )
         return 200, {
             'status': 'queued',
             'endpoint': '/api/hitl/poll',

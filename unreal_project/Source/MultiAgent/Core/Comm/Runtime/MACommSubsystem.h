@@ -103,6 +103,10 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Communication")
     void SendSkillListCompletedFeedback(const FMASkillListCompletedMessage& Message);
 
+    /** 发送技能状态实时更新 */
+    UFUNCTION(BlueprintCallable, Category = "Communication")
+    void SendSkillStatusUpdate(const FMASkillStatusUpdateMessage& Message);
+
     /** 发送任务图提交消息 */
     UFUNCTION(BlueprintCallable, Category = "Communication")
     void SendTaskGraphSubmitMessage(const FString& TaskGraphJson);

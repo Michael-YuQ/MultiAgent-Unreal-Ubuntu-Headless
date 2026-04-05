@@ -170,6 +170,14 @@ void UMACommSubsystem::SendSkillListCompletedFeedback(const FMASkillListComplete
     }
 }
 
+void UMACommSubsystem::SendSkillStatusUpdate(const FMASkillStatusUpdateMessage& Message)
+{
+    if (Outbound)
+    {
+        Outbound->SendSkillStatusUpdate(Message);
+    }
+}
+
 void UMACommSubsystem::SendTaskGraphSubmitMessage(const FString& TaskGraphJson)
 {
     if (Outbound)

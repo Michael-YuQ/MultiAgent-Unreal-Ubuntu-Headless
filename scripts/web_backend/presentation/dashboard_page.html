@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MultiAgent Headless Dashboard</title>
+    <link rel="stylesheet" href="/assets/shared.css">
+    <link rel="stylesheet" href="/assets/dashboard.css">
+</head>
+<body>
+    <div class="top-tabs">
+        <a class="top-tab active" href="/">🛰 Dashboard</a>
+        <a class="top-tab" href="/console">🎮 Console</a>
+        <a class="top-tab" href="/demo">📖 Guided Demo <span class="new-badge">NEW</span></a>
+    </div>
+
+    <div class="dashboard-shell">
+        <section class="hero">
+            <div>
+                <p class="eyebrow">Ubuntu Headless UE Control Plane</p>
+                <h1>多机状态、规划审批和执行进度集中在一个网页里</h1>
+                <p class="hero-copy">
+                    这个页面面向 UE 无头部署：左侧发起任务与审批，中间查看每台机器的实时状态，右侧跟踪任务图和技能分配执行进度。
+                </p>
+            </div>
+            <div class="hero-status">
+                <div class="status-pill" id="hero-ue-connection">等待 UE 连接</div>
+                <div class="status-pill secondary" id="hero-world-state">等待 world_state</div>
+            </div>
+        </section>
+
+        <section class="overview-grid" id="overview-grid">
+            <article class="overview-card">
+                <span class="overview-label">UE Poll</span>
+                <strong id="overview-ue-poll">Waiting</strong>
+                <p id="overview-ue-poll-detail">尚未收到 `/api/sim/poll` 或 `/api/hitl/poll` 心跳。</p>
+            </article>
+            <article class="overview-card">
+                <span class="overview-label">World State</span>
+                <strong id="overview-world-state">Unavailable</strong>
+                <p id="overview-world-state-detail">等待 `/api/world_state` 快照。</p>
+            </article>
+            <article class="overview-card">
+                <span class="overview-label">Pending Reviews</span>
+                <strong id="overview-pending-reviews">0</strong>
+                <p id="overview-pending-reviews-detail">当前没有待审批计划。</p>
+            </article>
+            <article class="overview-card">
+                <span class="overview-label">Observed Robots</span>
+                <strong id="overview-observed-robots">0</strong>
+                <p id="overview-observed-robots-detail">等待仿真端上报或本地配置装载。</p>
+            </article>
+        </section>
+
+        <div class="dashboard-grid">
+            <section class="panel dispatch-panel">
+                <div class="panel-header">
+                    <div>
+                        <p class="panel-eyebrow">Dispatch</p>
+                        <h2>任务发起</h2>
+                    </div>
+                    <span class="panel-note">无头模式下仍可从这里发起 task graph、allocation 和 skill list。</span>
+                </div>
+                <div class="dispatch-group">
+                    <h3>Review Task Graph</h3>
+                    <div class="dispatch-buttons" id="dispatch-task-graphs"></div>
+                </div>
+                <div class="dispatch-group">
+                    <h3>Review Skill Allocation</h3>
+                    <div class="dispatch-buttons" id="dispatch-allocations"></div>
+                </div>
+                <div class="dispatch-group">
+                    <h3>Direct Skill List</h3>
+                    <div class="dispatch-buttons" id="dispatch-skill-lists"></div>
+                </div>
+            </section>
+
+            <section class="panel review-panel">
+                <div class="panel-header">
+                    <div>
+                        <p class="panel-eyebrow">Review</p>
+                        <h2>网页审批</h2>
+                    </div>
+                    <span class="panel-note">待审批项会显示在这里，直接在网页上批准或拒绝。</span>
+                </div>
+                <div class="review-list" id="review-list">
+                    <div class="empty-card">当前没有待审批计划。</div>
+                </div>
+            </section>
+
+            <section class="panel fleet-panel">
+                <div class="panel-header">
+                    <div>
+                        <p class="panel-eyebrow">Fleet</p>
+                        <h2>机器状态</h2>
+                    </div>
+                    <span class="panel-note">每张卡片展示电量、位置、当前技能和后续计划。</span>
+                </div>
+                <div class="fleet-grid" id="fleet-grid">
+                    <div class="empty-card">等待机器人状态...</div>
+                </div>
+            </section>
+
+            <section class="panel planning-panel">
+                <div class="panel-header">
+                    <div>
+                        <p class="panel-eyebrow">Planning</p>
+                        <h2>任务图与分配</h2>
+                    </div>
+                    <span class="panel-note">任务图看总体依赖，时间轴看每台机器的技能安排与执行状态。</span>
+                </div>
+                <div class="planning-block">
+                    <div class="planning-card">
+                        <div class="planning-title-row">
+                            <h3>Task Graph</h3>
+                            <span class="mini-badge" id="task-graph-status">No Task Graph</span>
+                        </div>
+                        <p class="planning-subtitle" id="task-graph-meta">尚未下发任务图。</p>
+                        <div class="task-graph-diagram" id="task-graph-diagram">
+                            <div class="empty-card">没有可视化任务图。</div>
+                        </div>
+                    </div>
+                    <div class="planning-card">
+                        <div class="planning-title-row">
+                            <h3>Execution Timeline</h3>
+                            <span class="mini-badge" id="plan-status-badge">No Plan</span>
+                        </div>
+                        <p class="planning-subtitle" id="plan-meta">尚未生成技能分配或 skill list。</p>
+                        <div class="timeline-wrap" id="timeline-wrap">
+                            <div class="empty-card">没有可视化执行计划。</div>
+                        </div>
+                    </div>
+                    <div class="planning-card">
+                        <div class="planning-title-row">
+                            <h3>Latest Feedback</h3>
+                            <span class="mini-badge" id="feedback-badge">Idle</span>
+                        </div>
+                        <div class="feedback-wrap" id="feedback-wrap">
+                            <div class="empty-card">等待执行反馈。</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        window.MA_DASHBOARD_BOOTSTRAP = {
+            port: {{PORT}},
+            skillLists: {{SKILL_LISTS}},
+            taskGraphs: {{TASK_GRAPHS}},
+            skillAllocations: {{SKILL_ALLOCATIONS}}
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <script src="/assets/dashboard.js"></script>
+</body>
+</html>

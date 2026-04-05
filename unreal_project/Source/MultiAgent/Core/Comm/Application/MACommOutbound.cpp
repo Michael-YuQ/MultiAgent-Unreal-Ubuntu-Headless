@@ -129,6 +129,27 @@ void FMACommOutbound::SendSkillListCompletedFeedback(const FMASkillListCompleted
     Owner->SendMessageEnvelopeInternal(Envelope);
 }
 
+void FMACommOutbound::SendSkillStatusUpdate(const FMASkillStatusUpdateMessage& Message)
+{
+    if (!Owner)
+    {
+        return;
+    }
+
+    UE_LOG(LogMACommOutbound, Log, TEXT("SendSkillStatusUpdate: TimeStep=%d, RobotId=%s, Status=%s"),
+        Message.TimeStep,
+        *Message.RobotId,
+        *Message.Status);
+
+    const FMAMessageEnvelope Envelope = MACommJsonCodec::MakeOutboundEnvelope(
+        EMACommMessageType::SkillStatusUpdate,
+        EMAMessageCategory::Platform,
+        MACommJsonCodec::SerializeSkillStatusUpdate(Message),
+        Message.Timestamp);
+
+    Owner->SendMessageEnvelopeInternal(Envelope);
+}
+
 //=============================================================================
 // 任务图发送
 //=============================================================================

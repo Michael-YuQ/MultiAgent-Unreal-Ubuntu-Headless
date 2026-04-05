@@ -25,6 +25,26 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogMACommandManager, Log, All);
 
+namespace
+{
+FString SkillExecutionStatusToString(ESkillExecutionStatus Status)
+{
+    switch (Status)
+    {
+    case ESkillExecutionStatus::Pending:
+        return TEXT("pending");
+    case ESkillExecutionStatus::InProgress:
+        return TEXT("in_progress");
+    case ESkillExecutionStatus::Completed:
+        return TEXT("completed");
+    case ESkillExecutionStatus::Failed:
+        return TEXT("failed");
+    default:
+        return TEXT("unknown");
+    }
+}
+}
+
 void UMACommandManager::Initialize(FSubsystemCollectionBase& Collection)
 {
     Super::Initialize(Collection);
@@ -244,10 +264,12 @@ void UMACommandManager::ExecuteCurrentTimeStep()
     {
         for (const FValidatedCommand& ValidCommand : ValidCommands)
         {
+            const FString CanonicalRobotId = ValidCommand.SkillCommand->AgentId;
             TempDataMgr->BroadcastSkillStatusUpdate(
                 CurrentTimeStep,
-                ValidCommand.SkillCommand->AgentId,
+                CanonicalRobotId,
                 ESkillExecutionStatus::InProgress);
+            SendSkillStatusUpdateToPython(CurrentTimeStep, CanonicalRobotId, ESkillExecutionStatus::InProgress);
         }
     }
     else
@@ -328,6 +350,7 @@ void UMACommandManager::OnSkillCompleted(AMACharacter* Agent, bool bSuccess, con
     {
         ESkillExecutionStatus NewStatus = bSuccess ? ESkillExecutionStatus::Completed : ESkillExecutionStatus::Failed;
         TempDataMgr->BroadcastSkillStatusUpdate(CurrentTimeStep, Agent->AgentLabel, NewStatus);
+        SendSkillStatusUpdateToPython(CurrentTimeStep, Agent->AgentLabel, NewStatus, bSuccess ? TEXT("") : Message);
     }
     
     if (bSuccess)
@@ -653,7 +676,8 @@ void UMACommandManager::HandlePrecheckFailure(AMACharacter* Agent, EMACommand Co
     UMATempDataManager* TempDataMgr = GetTempDataManager();
     if (TempDataMgr)
     {
-        TempDataMgr->BroadcastSkillStatusUpdate(CurrentTimeStep, Agent->AgentID, ESkillExecutionStatus::Failed);
+        TempDataMgr->BroadcastSkillStatusUpdate(CurrentTimeStep, Agent->AgentLabel, ESkillExecutionStatus::Failed);
+        SendSkillStatusUpdateToPython(CurrentTimeStep, Agent->AgentLabel, ESkillExecutionStatus::Failed, FirstEvent.Message);
     }
     
     // 发送当前时间步反馈（包含突发事件）
@@ -828,7 +852,8 @@ void UMACommandManager::HandleRuntimeCheckFailure(AMACharacter* Agent, EMAComman
     UMATempDataManager* TempDataMgr = GetTempDataManager();
     if (TempDataMgr)
     {
-        TempDataMgr->BroadcastSkillStatusUpdate(CurrentTimeStep, Agent->AgentID, ESkillExecutionStatus::Failed);
+        TempDataMgr->BroadcastSkillStatusUpdate(CurrentTimeStep, Agent->AgentLabel, ESkillExecutionStatus::Failed);
+        SendSkillStatusUpdateToPython(CurrentTimeStep, Agent->AgentLabel, ESkillExecutionStatus::Failed, FirstEvent.Message);
     }
     
     // 6) 发送当前时间步反馈并终止技能列表
@@ -859,6 +884,32 @@ void UMACommandManager::SendTimeStepFeedbackToPython(const FMATimeStepFeedback& 
         if (UMACommSubsystem* CommSubsystem = GI->GetSubsystem<UMACommSubsystem>())
         {
             CommSubsystem->SendTimeStepFeedback(CommFeedback);
+        }
+    }
+}
+
+void UMACommandManager::SendSkillStatusUpdateToPython(
+    int32 TimeStep,
+    const FString& RobotId,
+    ESkillExecutionStatus Status,
+    const FString& ErrorMessage)
+{
+    if (RobotId.IsEmpty())
+    {
+        return;
+    }
+
+    FMASkillStatusUpdateMessage Message;
+    Message.TimeStep = TimeStep;
+    Message.RobotId = RobotId;
+    Message.Status = SkillExecutionStatusToString(Status);
+    Message.ErrorMessage = ErrorMessage;
+
+    if (UGameInstance* GI = GetWorld()->GetGameInstance())
+    {
+        if (UMACommSubsystem* CommSubsystem = GI->GetSubsystem<UMACommSubsystem>())
+        {
+            CommSubsystem->SendSkillStatusUpdate(Message);
         }
     }
 }

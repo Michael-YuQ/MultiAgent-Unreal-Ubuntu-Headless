@@ -16,6 +16,7 @@
 #include "../Infrastructure/MAHUDEditRuntimeAdapter.h"
 #include "../Infrastructure/MAHUDSceneActionRuntimeAdapter.h"
 #include "../Bootstrap/MAHUDBootstrap.h"
+#include "Misc/App.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMAHUD, Log, All);
 
@@ -111,6 +112,11 @@ void AMAHUD::ToggleSemanticMap()
 void AMAHUD::DrawHUD()
 {
     Super::DrawHUD();
+
+    if (!FApp::CanEverRender())
+    {
+        return;
+    }
 
 
     // Draw scene labels (Modify mode) - 保留，使用 DrawDebugString (世界空间)

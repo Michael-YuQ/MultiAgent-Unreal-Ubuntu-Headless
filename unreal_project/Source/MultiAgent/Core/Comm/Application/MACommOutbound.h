@@ -44,6 +44,9 @@ public:
     /** 发送技能列表执行完成反馈 */
     void SendSkillListCompletedFeedback(const FMASkillListCompletedMessage& Message);
 
+    /** 发送技能状态实时更新 */
+    void SendSkillStatusUpdate(const FMASkillStatusUpdateMessage& Message);
+
     //=========================================================================
     // 任务图发送
     //=========================================================================

@@ -1,6 +1,6 @@
 # MultiAgent-Unreal
 
-基于 Unreal Engine 5 的多智能体仿真框架，支持 UAV、UGV、Quadruped、Humanoid 等异构机器人协同仿真，并通过 HTTP 与外部规划端交互。
+基于 Unreal Engine 5 的多智能体仿真框架，支持 UAV、UGV、Quadruped、Humanoid 等异构机器人协同仿真，并通过 HTTP 与外部规划端交互。当前仓库同时支持 Ubuntu 侧的 UE 无头运行，并提供网页化的机器状态、规划审批和执行监控面板。
 
 详细操作手册见：[文档站点](https://miangchen.github.io/MultiAgent-Unreal/)。
 
@@ -85,7 +85,10 @@ UE5_ROOT="/Users/Shared/Epic Games/UE_5.7"
 python3 scripts/mock_backend.py --port 8081
 ```
 
-打开浏览器：`http://localhost:8081`
+打开浏览器：
+
+- `http://localhost:8081`：Headless Dashboard（机器状态 + 网页审批）
+- `http://localhost:8081/console`：原控制台页面
 
 ### 2.2 终端 B：编译并启动 UE
 
@@ -100,6 +103,35 @@ python3 scripts/mock_backend.py --port 8081
 ./mac_compile_and_start.sh -r
 ./mac_compile_and_start.sh -- -ResX=1920 -ResY=1080
 ```
+
+### 2.3 Ubuntu 无头运行（新增）
+
+如果你想在 Ubuntu 服务器上以 UE 无头方式运行，并用网页查看每台机器状态、任务图和技能分配，可以直接使用：
+
+```bash
+./ubuntu_headless_stack.sh
+```
+
+这个脚本会做三件事：
+
+1. 启动 Python Dashboard 后端（默认 `8081`）
+2. 轮询 UE 本地 `/api/world_state`
+3. 用 `UnrealEditor -game -nullrhi -unattended` 方式启动 UE 无头实例
+
+常用选项：
+
+```bash
+./ubuntu_headless_stack.sh --skip-build
+./ubuntu_headless_stack.sh --backend-only
+./ubuntu_headless_stack.sh --backend-port 18081
+```
+
+启动后访问：
+
+- `http://localhost:8081`：Dashboard
+- `http://localhost:8081/console`：原控制台
+
+在无头模式下，`task_graph` 和 `skill_allocation` 不再依赖 UE 内弹窗；你可以直接在 Dashboard 页面里批准或拒绝。
 
 ## 3. 启动后如何使用（键盘/鼠标）
 
@@ -148,9 +180,15 @@ python3 scripts/mock_backend.py --port 8081
 
 ## 4. UI 界面使用方法
 
-### 4.1 Web 控制台（`http://localhost:8081`）
+### 4.1 Web 控制台与 Dashboard
 
-- 左侧按钮可发送三类数据：
+- `http://localhost:8081`：Dashboard
+  - 显示每台机器的电量、位置、当前技能、后续计划
+  - 显示最新 `task_graph`、`skill_allocation`、执行反馈
+  - 在无头模式下可直接网页审批 `task_graph` / `skill_allocation`
+- `http://localhost:8081/console`：原 Web 控制台
+
+- 控制台左侧按钮可发送三类数据：
   - `Task Graph`（HITL，UE 侧会弹确认流程）
   - `Skill Allocation`（HITL，UE 侧会弹确认流程）
   - `Skill List`（直接执行）

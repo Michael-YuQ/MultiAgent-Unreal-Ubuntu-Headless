@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 
 from web_backend.contexts.console.presentation.console_page import build_console_html
 from web_backend.contexts.demo.presentation.demo_page import build_demo_page_html
+from web_backend.presentation.dashboard_page import build_dashboard_html
 from webui_asset_helpers import read_asset_bytes
 
 
@@ -67,7 +68,9 @@ class MockBackendHandler(BaseHTTPRequestHandler):
         parsed_path = urlparse(self.path)
 
         if parsed_path.path == '/' or parsed_path.path == '/index.html':
-            self.serve_html()
+            self.serve_dashboard_html()
+        elif parsed_path.path == '/console':
+            self.serve_console_html()
         elif parsed_path.path == '/demo':
             self.serve_demo_html()
         elif parsed_path.path.startswith('/assets/'):
@@ -80,6 +83,8 @@ class MockBackendHandler(BaseHTTPRequestHandler):
             self.handle_health()
         elif parsed_path.path == '/api/ue_status':
             self.handle_ue_status()
+        elif parsed_path.path == '/api/dashboard_state':
+            self.handle_dashboard_state()
         elif parsed_path.path == '/api/messages':
             self.handle_sse()
         else:
@@ -105,13 +110,27 @@ class MockBackendHandler(BaseHTTPRequestHandler):
             self.handle_send_task_graph(body)
         elif parsed_path.path == '/api/send_request_user_command':
             self.handle_send_request_user_command()
+        elif parsed_path.path == '/api/review_action':
+            self.handle_review_action(body)
         elif parsed_path.path == '/api/demo/send_step':
             self.handle_demo_send_step(body)
         else:
             self.send_response(404)
             self.end_headers()
 
-    def serve_html(self):
+    def serve_dashboard_html(self):
+        html = build_dashboard_html(
+            port=self.server.server_address[1],
+            skill_lists=self.catalog.skill_lists,
+            task_graphs=self.catalog.task_graphs,
+            skill_allocations=self.catalog.skill_allocations,
+        )
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.end_headers()
+        self.wfile.write(html.encode('utf-8'))
+
+    def serve_console_html(self):
         html = build_console_html(
             port=self.server.server_address[1],
             skill_lists=self.catalog.skill_lists,
@@ -199,6 +218,9 @@ class MockBackendHandler(BaseHTTPRequestHandler):
             'timeout_seconds': self.runtime.ue_connection_timeout_seconds,
         })
 
+    def handle_dashboard_state(self):
+        self.send_json_response(200, self.runtime.build_dashboard_snapshot())
+
     def handle_sse(self):
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream')
@@ -223,6 +245,7 @@ class MockBackendHandler(BaseHTTPRequestHandler):
         try:
             data = self.parse_json_body(body)
             message_type = data.get('message_type', 'unknown')
+            self.runtime.record_platform_message(data)
             self.runtime.broadcast_message('message', f'Platform: {message_type}', data, 'incoming')
             self.send_json_response(200, {'status': 'received'})
         except json.JSONDecodeError as exc:
@@ -271,3 +294,15 @@ class MockBackendHandler(BaseHTTPRequestHandler):
     def handle_send_request_user_command(self):
         status, response = self.command_dispatch.queue_request_user_command()
         self.send_json_response(status, response)
+
+    def handle_review_action(self, body: str):
+        try:
+            data = self.parse_json_body(body)
+            status, response = self.app_context.review_workflow.handle_web_review_action(
+                message_id=data.get('message_id', ''),
+                approved=bool(data.get('approved', False)),
+                rejection_reason=data.get('rejection_reason', ''),
+            )
+            self.send_json_response(status, response)
+        except json.JSONDecodeError as exc:
+            self.send_json_response(400, {'error': str(exc)})

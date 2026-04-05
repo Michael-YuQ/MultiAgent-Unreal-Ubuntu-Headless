@@ -133,6 +133,9 @@ private:
     /** 发送技能列表执行完成/中断反馈到 Python 端 */
     void SendSkillListCompletedFeedbackToPython(bool bCompleted, bool bInterrupted, int32 CompletedSteps, int32 TotalSteps);
 
+    /** 发送单个机器人技能状态到 Python 端 */
+    void SendSkillStatusUpdateToPython(int32 TimeStep, const FString& RobotId, ESkillExecutionStatus Status, const FString& ErrorMessage = TEXT(""));
+
     /** 处理预检查失败：生成突发事件反馈，终止技能列表 */
     void HandlePrecheckFailure(AMACharacter* Agent, EMACommand Command, const FMAAgentSkillCommand* Cmd, const FMAPrecheckResult& Result);
 

@@ -45,11 +45,12 @@ class DemoAndPagesTest(unittest.TestCase):
             skill_allocations=app_context.catalog.skill_allocations,
         )
 
-        self.assertIn('待审核计划', html)
-        self.assertIn('待审核排班', html)
-        self.assertIn('直接执行示例', html)
-        self.assertIn('完整流程 Demo', html)
+        self.assertIn('Review Plan', html)
+        self.assertIn('Review Allocation', html)
+        self.assertIn('Direct Execute', html)
+        self.assertIn('End-to-End Demo', html)
         self.assertIn('window.MA_CONSOLE_DATA', html)
+        app_context.shutdown()
 
     def test_demo_html_contains_serialized_scenarios(self):
         app_context = build_app_context()
@@ -62,6 +63,7 @@ class DemoAndPagesTest(unittest.TestCase):
         self.assertIn('window.MA_DEMO_DATA', html)
         self.assertIn('fire_rescue', html)
         self.assertIn('full_collaboration', html)
+        app_context.shutdown()
 
 
 if __name__ == '__main__':
