@@ -68,6 +68,24 @@
         scheduleImmediateRefresh();
     }
 
+    async function planRlAllocation(taskKey) {
+        const response = await postJson('/api/plan_rl_allocation', {
+            task_key: taskKey,
+            episodes: 320,
+            seed: 7,
+        });
+        scheduleImmediateRefresh();
+        const metrics = response.metrics || {};
+        window.setTimeout(() => {
+            alert(
+                `RL centralized planner finished for ${taskKey}\n` +
+                `RL cost: ${metrics.rl_estimated_total_cost}\n` +
+                `Baseline cost: ${metrics.baseline_estimated_total_cost}\n` +
+                `Improvement: ${metrics.estimated_improvement}`
+            );
+        }, 50);
+    }
+
     async function decideReview(messageId, approved) {
         await postJson('/api/review_action', {
             message_id: messageId,
@@ -440,6 +458,7 @@
         renderDispatchGroup('dispatch-task-graphs', bootstrap.taskGraphs, queueTaskGraph);
         renderDispatchGroup('dispatch-allocations', bootstrap.skillAllocations, queueAllocation);
         renderDispatchGroup('dispatch-skill-lists', bootstrap.skillLists, queueSkillList);
+        renderDispatchGroup('dispatch-rl-task-graphs', bootstrap.taskGraphs, planRlAllocation);
 
         fetchSnapshot().catch((error) => {
             console.error(error);

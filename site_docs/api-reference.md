@@ -23,6 +23,7 @@
 | POST | `/api/send_skill_allocation` | 下发技能分配（HITL 审核） |
 | POST | `/api/send_skill` | 下发技能列表（直接执行） |
 | POST | `/api/send_request_user_command` | 请求 UE 端用户输入指令 |
+| POST | `/api/plan_rl_allocation` | 运行集中式 RL baseline，生成技能分配 |
 
 ## 2.2 UE 轮询接口（UE -> Backend）
 
@@ -165,6 +166,27 @@
   "timeout_seconds": 5.0
 }
 ```
+
+## 4.7 POST `/api/plan_rl_allocation`
+
+运行一个集中式 RL 任务分配 baseline，输入任务图 key，输出一份 `skill_allocation` 风格的规划结果。
+
+请求：
+
+```json
+{
+  "task_key": "fire_rescue",
+  "episodes": 320,
+  "seed": 7
+}
+```
+
+成功响应字段：
+
+- `status`: `planned`
+- `planner`: 当前固定为 `centralized_rl_linear_q`
+- `allocation`: 生成出的技能分配 JSON
+- `metrics`: RL 与参考策略的估计代价对比
 
 ## 4.6 GET `/api/messages`（SSE）
 

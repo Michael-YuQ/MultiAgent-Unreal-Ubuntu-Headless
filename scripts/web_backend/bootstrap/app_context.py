@@ -10,6 +10,7 @@ from web_backend.contexts.demo.application.demo_action_service import DemoAction
 from web_backend.contexts.messaging.application.message_factory import MessageFactory
 from web_backend.contexts.messaging.infrastructure.runtime_state import BackendRuntime
 from web_backend.contexts.messaging.infrastructure.ue_world_state_poller import UEWorldStatePoller
+from web_backend.contexts.planner.application.centralized_rl_planner_service import CentralizedRLPlannerService
 from web_backend.contexts.review_workflow.application.review_workflow_service import ReviewWorkflowService
 
 
@@ -21,6 +22,7 @@ class MockBackendAppContext:
     review_workflow: ReviewWorkflowService
     command_dispatch: CommandDispatchService
     demo_action: DemoActionService
+    planner: CentralizedRLPlannerService
     world_state_poller: UEWorldStatePoller
 
     def shutdown(self) -> None:
@@ -93,6 +95,7 @@ def build_app_context(
         review_workflow=review_workflow,
     )
     demo_action = DemoActionService(command_dispatch=command_dispatch)
+    planner = CentralizedRLPlannerService(catalog=catalog, runtime=runtime)
     world_state_poller = UEWorldStatePoller(
         runtime=runtime,
         ue_http_base=ue_http_base,
@@ -107,5 +110,6 @@ def build_app_context(
         review_workflow=review_workflow,
         command_dispatch=command_dispatch,
         demo_action=demo_action,
+        planner=planner,
         world_state_poller=world_state_poller,
     )

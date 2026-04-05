@@ -133,6 +133,31 @@ python3 scripts/mock_backend.py --port 8081
 
 在无头模式下，`task_graph` 和 `skill_allocation` 不再依赖 UE 内弹窗；你可以直接在 Dashboard 页面里批准或拒绝。
 
+### 2.4 集中式 RL 规划器（新增 baseline）
+
+仓库里现在带了一版“集中式强化学习任务分配 baseline”，位置是：
+
+```bash
+python3 scripts/rl_centralized_planner.py --task-key fire_rescue --episodes 320
+```
+
+它的输入是：
+
+- 任务图（`task_graph`）
+- 当前机器人全局状态（优先使用 Dashboard 已聚合的机器人状态；否则回退到地图配置）
+
+它的输出是：
+
+- 一份 `skill_allocation` 风格的集中式分配结果
+- RL 与参考策略的估计总代价对比
+
+也可以直接从 Dashboard 里点击 `RL Centralized Allocation` 按钮生成。
+
+注意：
+
+- 这版是“规划 baseline”，核心目的是先比较集中式学习策略和参考启发式的排班效果。
+- 生成出的 `params` 目前保留的是规划语义字段（`location_token` / `abstract_skill` 等），适合做网页审阅和算法对比；如果要直接驱动 UE 稳定执行，还需要再补一个“抽象规划 -> 可执行技能参数”的编译层。
+
 ## 3. 启动后如何使用（键盘/鼠标）
 
 以下按键基于当前源码（`MAInputActions.cpp` / `MAPlayerController.cpp`）。
@@ -235,6 +260,16 @@ python3 scripts/mock_backend.py --port 8081
 ### 5.2 层 2：接入真实 AI Planner
 
 如果你有自己的 AI 后端，把 `config/simulation.json` 的 `planner_url` 改为你的服务地址即可（协议参考 [API 参考](https://miangchen.github.io/MultiAgent-Unreal/api-reference/)）。
+
+### 5.3 层 3：集中式 RL Planner baseline
+
+如果你想先试一个纯算法侧的集中式规划 baseline，而不是直接接 LLM，可以使用新增的 `/api/plan_rl_allocation` 接口或 `scripts/rl_centralized_planner.py`。
+
+当前做法是：
+
+1. 用全局状态构造一个集中式任务分配问题
+2. 用无额外依赖的线性 `Q-learning` baseline 学一个任务选择与机器人编组策略
+3. 输出为 MultiAgent 当前 Web/UE 流程可消费的 `skill_allocation` 风格 JSON
 
 ## 6. 常见问题
 

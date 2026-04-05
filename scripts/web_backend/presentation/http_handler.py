@@ -112,6 +112,8 @@ class MockBackendHandler(BaseHTTPRequestHandler):
             self.handle_send_request_user_command()
         elif parsed_path.path == '/api/review_action':
             self.handle_review_action(body)
+        elif parsed_path.path == '/api/plan_rl_allocation':
+            self.handle_plan_rl_allocation(body)
         elif parsed_path.path == '/api/demo/send_step':
             self.handle_demo_send_step(body)
         else:
@@ -305,4 +307,18 @@ class MockBackendHandler(BaseHTTPRequestHandler):
             )
             self.send_json_response(status, response)
         except json.JSONDecodeError as exc:
+            self.send_json_response(400, {'error': str(exc)})
+
+    def handle_plan_rl_allocation(self, body: str):
+        try:
+            data = self.parse_json_body(body)
+            status, response = self.app_context.planner.plan_task_graph(
+                task_key=data.get('task_key', ''),
+                episodes=int(data.get('episodes', 320)),
+                seed=int(data.get('seed', 7)),
+            )
+            self.send_json_response(status, response)
+        except json.JSONDecodeError as exc:
+            self.send_json_response(400, {'error': str(exc)})
+        except (TypeError, ValueError) as exc:
             self.send_json_response(400, {'error': str(exc)})
