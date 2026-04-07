@@ -139,6 +139,7 @@ python3 scripts/mock_backend.py --port 8081
 
 ```bash
 python3 scripts/rl_centralized_planner.py --task-key fire_rescue --episodes 320
+python3 scripts/rl_centralized_planner.py --task-key fire_rescue --algorithm ppo --episodes 320
 ```
 
 它的输入是：
@@ -150,6 +151,12 @@ python3 scripts/rl_centralized_planner.py --task-key fire_rescue --episodes 320
 
 - 一份 `skill_allocation` 风格的集中式分配结果
 - RL 与参考策略的估计总代价对比
+
+如果你想一次性比较 `linear_q` 和 `ppo` 在全部任务图上的表现，可以直接跑：
+
+```bash
+python3 scripts/benchmark_centralized_planners.py --episodes 320
+```
 
 也可以直接从 Dashboard 里点击 `RL Centralized Allocation` 按钮生成。
 

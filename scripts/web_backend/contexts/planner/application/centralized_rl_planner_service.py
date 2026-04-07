@@ -394,12 +394,253 @@ class LinearQPlanner:
         return min(85.0, 18.0 + self._estimate_duration_cost(task) * 6.0)
 
 
+class LinearPPOPlanner(LinearQPlanner):
+    def __init__(
+        self,
+        *,
+        actor_learning_rate: float = 0.018,
+        critic_learning_rate: float = 0.025,
+        clip_ratio: float = 0.2,
+        gae_lambda: float = 0.95,
+        update_epochs: int = 14,
+        entropy_coef: float = 0.01,
+        rollout_batch_size: int = 20,
+    ):
+        super().__init__()
+        self.actor_learning_rate = actor_learning_rate
+        self.critic_learning_rate = critic_learning_rate
+        self.clip_ratio = clip_ratio
+        self.gae_lambda = gae_lambda
+        self.update_epochs = update_epochs
+        self.entropy_coef = entropy_coef
+        self.rollout_batch_size = rollout_batch_size
+        self.actor_weights = np.zeros(16, dtype=np.float64)
+        self.critic_weights = np.zeros(8, dtype=np.float64)
+
+    def train(self, problem: PlanningProblem, *, episodes: int, seed: int) -> dict:
+        rng = random.Random(seed)
+        batch_size = max(1, min(self.rollout_batch_size, episodes))
+        episode_returns: list[float] = []
+
+        total_episodes = max(episodes, 1)
+        completed_episodes = 0
+        while completed_episodes < total_episodes:
+            rollout_samples: list[dict] = []
+            batch_episode_count = min(batch_size, total_episodes - completed_episodes)
+
+            for _ in range(batch_episode_count):
+                samples, episode_return = self._collect_episode(problem, rng)
+                rollout_samples.extend(samples)
+                episode_returns.append(episode_return)
+                completed_episodes += 1
+
+            if rollout_samples:
+                self._update_from_rollout(rollout_samples)
+
+        return {
+            'episodes': int(total_episodes),
+            'train_return_mean': float(np.mean(episode_returns[-min(len(episode_returns), 30):])),
+            'train_return_std': float(np.std(episode_returns[-min(len(episode_returns), 30):])),
+        }
+
+    def plan(self, problem: PlanningProblem, *, seed: int) -> dict:
+        rng = random.Random(seed)
+        state = self._initial_state(problem, rng, stochastic=False)
+        trace: list[PlannerStepTrace] = []
+        total_reward = 0.0
+        total_cost = 0.0
+
+        while True:
+            actions = self._enumerate_actions(problem, state)
+            if not actions:
+                break
+
+            action = self._select_policy_action(problem, state, actions, deterministic=True)
+            state, reward, done, step_trace = self._transition_with_trace(problem, state, action, rng)
+            trace.append(step_trace)
+            total_reward += reward
+            total_cost += step_trace.estimated_cost
+            if done:
+                break
+
+        return {
+            'trace': trace,
+            'estimated_total_cost': round(total_cost, 3),
+            'estimated_total_reward': round(total_reward, 3),
+            'completed_task_count': len(trace),
+        }
+
+    def _collect_episode(self, problem: PlanningProblem, rng: random.Random) -> tuple[list[dict], float]:
+        state = self._initial_state(problem, rng, stochastic=True)
+        trajectory: list[dict] = []
+        episode_return = 0.0
+
+        while True:
+            actions = self._enumerate_actions(problem, state)
+            if not actions:
+                break
+
+            state_features = self._build_state_features(problem, state)
+            action_feature_matrix = np.stack([self._build_features(problem, state, action) for action in actions])
+            logits = action_feature_matrix @ self.actor_weights
+            probabilities = self._softmax(logits)
+            action_index = self._sample_from_probabilities(probabilities, rng)
+            action = actions[action_index]
+            value = float(np.dot(self.critic_weights, state_features))
+            log_prob = float(np.log(max(probabilities[action_index], 1e-9)))
+
+            next_state, reward, done = self._transition(problem, state, action, rng, stochastic=True)
+            episode_return += reward
+
+            trajectory.append({
+                'state_features': state_features,
+                'action_features': action_feature_matrix,
+                'selected_action_index': action_index,
+                'reward': reward,
+                'value': value,
+                'log_prob': log_prob,
+                'done': done,
+            })
+
+            state = next_state
+            if done:
+                break
+
+        self._annotate_advantages(trajectory)
+        return trajectory, episode_return
+
+    def _annotate_advantages(self, trajectory: list[dict]) -> None:
+        running_advantage = 0.0
+        next_value = 0.0
+        for index in reversed(range(len(trajectory))):
+            sample = trajectory[index]
+            mask = 0.0 if sample['done'] else 1.0
+            delta = sample['reward'] + self.gamma * next_value * mask - sample['value']
+            running_advantage = delta + self.gamma * self.gae_lambda * running_advantage * mask
+            sample['advantage'] = running_advantage
+            sample['return'] = running_advantage + sample['value']
+            next_value = sample['value']
+
+    def _update_from_rollout(self, samples: list[dict]) -> None:
+        advantages = np.array([sample['advantage'] for sample in samples], dtype=np.float64)
+        advantage_mean = float(np.mean(advantages))
+        advantage_std = float(np.std(advantages)) + 1e-8
+        normalized_advantages = (advantages - advantage_mean) / advantage_std
+
+        for epoch_index in range(self.update_epochs):
+            actor_gradient = np.zeros_like(self.actor_weights)
+            critic_gradient = np.zeros_like(self.critic_weights)
+
+            for sample_index, sample in enumerate(samples):
+                advantage = float(normalized_advantages[sample_index])
+                action_feature_matrix = sample['action_features']
+                selected_action_index = sample['selected_action_index']
+                state_features = sample['state_features']
+
+                logits = action_feature_matrix @ self.actor_weights
+                probabilities = self._softmax(logits)
+                new_log_prob = float(np.log(max(probabilities[selected_action_index], 1e-9)))
+                ratio = math.exp(new_log_prob - sample['log_prob'])
+                unclipped = ratio * advantage
+                clipped_ratio = min(max(ratio, 1.0 - self.clip_ratio), 1.0 + self.clip_ratio)
+                clipped = clipped_ratio * advantage
+
+                use_policy_gradient = unclipped <= clipped
+                if use_policy_gradient:
+                    expected_features = probabilities @ action_feature_matrix
+                    log_prob_gradient = action_feature_matrix[selected_action_index] - expected_features
+                    actor_gradient += ratio * advantage * log_prob_gradient
+
+                entropy_gradient = self._entropy_gradient(action_feature_matrix, probabilities)
+                actor_gradient += self.entropy_coef * entropy_gradient
+
+                predicted_value = float(np.dot(self.critic_weights, state_features))
+                critic_gradient += (predicted_value - sample['return']) * state_features
+
+            actor_gradient /= max(len(samples), 1)
+            critic_gradient /= max(len(samples), 1)
+            self.actor_weights += self.actor_learning_rate * actor_gradient
+            self.critic_weights -= self.critic_learning_rate * critic_gradient
+
+    def _select_policy_action(
+        self,
+        problem: PlanningProblem,
+        state: PlannerState,
+        actions: list[PlannerAction],
+        *,
+        deterministic: bool,
+    ) -> PlannerAction:
+        feature_matrix = np.stack([self._build_features(problem, state, action) for action in actions])
+        logits = feature_matrix @ self.actor_weights
+        if deterministic:
+            return actions[int(np.argmax(logits))]
+        probabilities = self._softmax(logits)
+        return actions[int(np.random.choice(len(actions), p=probabilities))]
+
+    @staticmethod
+    def _softmax(logits: np.ndarray) -> np.ndarray:
+        shifted = logits - np.max(logits)
+        exp = np.exp(shifted)
+        denom = np.sum(exp)
+        if denom <= 0:
+            return np.full_like(exp, 1.0 / len(exp))
+        return exp / denom
+
+    @staticmethod
+    def _sample_from_probabilities(probabilities: np.ndarray, rng: random.Random) -> int:
+        threshold = rng.random()
+        cumulative = 0.0
+        for index, probability in enumerate(probabilities):
+            cumulative += float(probability)
+            if cumulative >= threshold:
+                return index
+        return len(probabilities) - 1
+
+    def _build_state_features(self, problem: PlanningProblem, state: PlannerState) -> np.ndarray:
+        ready_count = len(self._ready_task_indices(problem, state.completed_mask))
+        completed_ratio = state.completed_mask.bit_count() / max(len(problem.tasks), 1)
+        avg_battery = float(np.mean(state.robot_battery_levels)) / 100.0
+        min_battery = float(np.min(state.robot_battery_levels)) / 100.0
+        std_battery = float(np.std(state.robot_battery_levels)) / 100.0
+        unique_locations = len(set(state.robot_location_indices)) / max(len(problem.location_tokens), 1)
+        return np.array([
+            1.0,
+            completed_ratio,
+            1.0 - completed_ratio,
+            ready_count / max(len(problem.tasks), 1),
+            avg_battery,
+            min_battery,
+            std_battery,
+            unique_locations,
+        ], dtype=np.float64)
+
+    def _entropy_gradient(self, action_feature_matrix: np.ndarray, probabilities: np.ndarray) -> np.ndarray:
+        expected_features = probabilities @ action_feature_matrix
+        entropy_gradient = np.zeros(action_feature_matrix.shape[1], dtype=np.float64)
+        log_probabilities = np.log(np.maximum(probabilities, 1e-9))
+        entropy = -np.sum(probabilities * log_probabilities)
+        if entropy <= 1e-9:
+            return entropy_gradient
+
+        for action_index in range(len(probabilities)):
+            log_prob_gradient = action_feature_matrix[action_index] - expected_features
+            entropy_gradient += -probabilities[action_index] * (log_probabilities[action_index] + 1.0) * log_prob_gradient
+        return entropy_gradient
+
+
 class CentralizedRLPlannerService:
     def __init__(self, catalog: StaticCatalog, runtime: BackendRuntime):
         self.catalog = catalog
         self.runtime = runtime
 
-    def plan_task_graph(self, task_key: str, *, episodes: int = 320, seed: int = 7) -> tuple[int, dict]:
+    def plan_task_graph(
+        self,
+        task_key: str,
+        *,
+        algorithm: str = 'linear_q',
+        episodes: int = 320,
+        seed: int = 7,
+    ) -> tuple[int, dict]:
         task_entry = self.catalog.get_task_graph(task_key)
         if task_entry is None:
             return 404, {'error': f'Unknown task graph: {task_key}'}
@@ -408,7 +649,10 @@ class CentralizedRLPlannerService:
         if problem is None:
             return 400, {'error': error_message or 'Failed to build planning problem'}
 
-        planner = LinearQPlanner()
+        planner, planner_name = self._build_algorithm(algorithm)
+        if planner is None:
+            return 400, {'error': f'Unknown planning algorithm: {algorithm}'}
+
         training_summary = planner.train(problem, episodes=max(episodes, 1), seed=seed)
         rl_plan = planner.plan(problem, seed=seed)
         heuristic_plan = planner.evaluate_baseline(problem, seed=seed)
@@ -421,12 +665,13 @@ class CentralizedRLPlannerService:
         allocation_payload = {
             'name': allocation['name'],
             'description': (
-                f"Centralized RL allocation | estimated_cost={estimated_cost} | "
+                f"{planner_name} allocation | estimated_cost={estimated_cost} | "
                 f"baseline_cost={baseline_cost} | improvement={improvement}"
             ),
             'data': allocation['data'],
             'planner_metrics': {
                 **training_summary,
+                'algorithm': planner_name,
                 'rl_estimated_total_cost': estimated_cost,
                 'rl_estimated_total_reward': rl_plan['estimated_total_reward'],
                 'baseline_estimated_total_cost': baseline_cost,
@@ -451,11 +696,11 @@ class CentralizedRLPlannerService:
         self.runtime.set_latest_skill_allocation(task_key, message_id, allocation_payload, status='rl_generated')
         self.runtime.broadcast_message(
             'planner',
-            f'Centralized RL Planner: {task_key}',
+            f'Centralized RL Planner ({planner_name}): {task_key}',
             {
                 'task_key': task_key,
                 'message_id': message_id,
-                'planner': 'centralized_rl_linear_q',
+                'planner': planner_name,
                 'metrics': allocation_payload['planner_metrics'],
             },
             'outgoing',
@@ -463,7 +708,7 @@ class CentralizedRLPlannerService:
 
         return 200, {
             'status': 'planned',
-            'planner': 'centralized_rl_linear_q',
+            'planner': planner_name,
             'task_graph': task_key,
             'message_id': message_id,
             'episodes': training_summary['episodes'],
@@ -642,6 +887,15 @@ class CentralizedRLPlannerService:
             return max(parsed, 1)
         except (TypeError, ValueError):
             return 1
+
+    @staticmethod
+    def _build_algorithm(algorithm: str) -> tuple[LinearQPlanner | LinearPPOPlanner | None, str]:
+        normalized = str(algorithm).strip().lower()
+        if normalized in {'linear_q', 'q', 'q_learning'}:
+            return LinearQPlanner(), 'centralized_rl_linear_q'
+        if normalized in {'ppo', 'linear_ppo'}:
+            return LinearPPOPlanner(), 'centralized_rl_linear_ppo'
+        return None, normalized
 
     @staticmethod
     def _map_abstract_skill_to_command(skill_name: str, description: str) -> str:

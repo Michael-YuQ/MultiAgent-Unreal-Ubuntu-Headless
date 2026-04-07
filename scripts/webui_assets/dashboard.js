@@ -71,6 +71,7 @@
     async function planRlAllocation(taskKey) {
         const response = await postJson('/api/plan_rl_allocation', {
             task_key: taskKey,
+            algorithm: 'linear_q',
             episodes: 320,
             seed: 7,
         });
@@ -80,6 +81,25 @@
             alert(
                 `RL centralized planner finished for ${taskKey}\n` +
                 `RL cost: ${metrics.rl_estimated_total_cost}\n` +
+                `Baseline cost: ${metrics.baseline_estimated_total_cost}\n` +
+                `Improvement: ${metrics.estimated_improvement}`
+            );
+        }, 50);
+    }
+
+    async function planPpoAllocation(taskKey) {
+        const response = await postJson('/api/plan_rl_allocation', {
+            task_key: taskKey,
+            algorithm: 'ppo',
+            episodes: 480,
+            seed: 7,
+        });
+        scheduleImmediateRefresh();
+        const metrics = response.metrics || {};
+        window.setTimeout(() => {
+            alert(
+                `PPO centralized planner finished for ${taskKey}\n` +
+                `PPO cost: ${metrics.rl_estimated_total_cost}\n` +
                 `Baseline cost: ${metrics.baseline_estimated_total_cost}\n` +
                 `Improvement: ${metrics.estimated_improvement}`
             );
@@ -459,6 +479,7 @@
         renderDispatchGroup('dispatch-allocations', bootstrap.skillAllocations, queueAllocation);
         renderDispatchGroup('dispatch-skill-lists', bootstrap.skillLists, queueSkillList);
         renderDispatchGroup('dispatch-rl-task-graphs', bootstrap.taskGraphs, planRlAllocation);
+        renderDispatchGroup('dispatch-ppo-task-graphs', bootstrap.taskGraphs, planPpoAllocation);
 
         fetchSnapshot().catch((error) => {
             console.error(error);

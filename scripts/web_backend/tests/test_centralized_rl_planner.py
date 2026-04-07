@@ -49,6 +49,23 @@ class CentralizedRLPlannerTest(unittest.TestCase):
         self.assertEqual(snapshot['skill_allocation']['status'], 'rl_generated')
         self.assertIn('planner_metrics', snapshot['skill_allocation']['data'])
 
+    def test_ppo_planner_generates_allocation(self):
+        app_context = build_app_context()
+        try:
+            status, response = app_context.planner.plan_task_graph(
+                'warehouse_patrol',
+                algorithm='ppo',
+                episodes=80,
+                seed=11,
+            )
+        finally:
+            app_context.shutdown()
+
+        self.assertEqual(status, 200, msg=response)
+        self.assertEqual(response['planner'], 'centralized_rl_linear_ppo')
+        self.assertTrue(response['allocation']['data'])
+        self.assertEqual(response['metrics']['algorithm'], 'centralized_rl_linear_ppo')
+
 
 if __name__ == '__main__':
     unittest.main()

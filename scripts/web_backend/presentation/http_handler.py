@@ -314,6 +314,7 @@ class MockBackendHandler(BaseHTTPRequestHandler):
             data = self.parse_json_body(body)
             status, response = self.app_context.planner.plan_task_graph(
                 task_key=data.get('task_key', ''),
+                algorithm=data.get('algorithm', 'linear_q'),
                 episodes=int(data.get('episodes', 320)),
                 seed=int(data.get('seed', 7)),
             )

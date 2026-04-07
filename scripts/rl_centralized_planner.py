@@ -17,6 +17,7 @@ from web_backend.bootstrap.app_context import build_app_context
 def main() -> None:
     parser = argparse.ArgumentParser(description='Run the centralized RL allocation baseline for a task graph')
     parser.add_argument('--task-key', required=True, help='Task graph key from the static catalog, e.g. fire_rescue')
+    parser.add_argument('--algorithm', type=str, default='linear_q', choices=['linear_q', 'ppo'], help='Planning algorithm')
     parser.add_argument('--episodes', type=int, default=320, help='Training episodes for the linear-Q planner')
     parser.add_argument('--seed', type=int, default=7, help='Random seed')
     parser.add_argument('--json-out', type=str, default='', help='Optional path to save the generated allocation JSON')
@@ -26,6 +27,7 @@ def main() -> None:
     try:
         status, response = app_context.planner.plan_task_graph(
             task_key=args.task_key,
+            algorithm=args.algorithm,
             episodes=args.episodes,
             seed=args.seed,
         )

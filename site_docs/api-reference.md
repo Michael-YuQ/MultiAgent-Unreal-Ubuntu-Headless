@@ -176,6 +176,7 @@
 ```json
 {
   "task_key": "fire_rescue",
+  "algorithm": "linear_q",
   "episodes": 320,
   "seed": 7
 }
@@ -184,7 +185,7 @@
 成功响应字段：
 
 - `status`: `planned`
-- `planner`: 当前固定为 `centralized_rl_linear_q`
+- `planner`: `centralized_rl_linear_q` 或 `centralized_rl_linear_ppo`
 - `allocation`: 生成出的技能分配 JSON
 - `metrics`: RL 与参考策略的估计代价对比
 
